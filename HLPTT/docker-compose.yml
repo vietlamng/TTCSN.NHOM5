@@ -1,0 +1,72 @@
+services:
+  db:
+    image: mysql:8.0
+    container_name: hlptt-db-dev
+    restart: unless-stopped
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3307:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD trong file .env}
+      MYSQL_DATABASE: HLPTT
+    volumes:
+      - hlptt_db_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p\"$$MYSQL_ROOT_PASSWORD\" --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+    networks:
+      - hlptt-network
+
+  backend:
+    build: .
+    container_name: hlptt-backend
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    environment:
+      # Trong Docker, backend gọi MySQL qua tên service "db" và cổng nội bộ 3306
+      DB_URL: jdbc:mysql://db:3306/HLPTT?createDatabaseIfNotExist=true&useUnicode=true&characterEncoding=UTF-8&connectionCollation=utf8mb4_unicode_ci&serverTimezone=Asia/Ho_Chi_Minh
+      DB_USERNAME: root
+      DB_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD trong file .env}
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Thiếu JWT_SECRET_KEY trong file .env}
+      MAIL_USERNAME: ${MAIL_USERNAME:?Thiếu MAIL_USERNAME trong file .env}
+      MAIL_PASSWORD: ${MAIL_PASSWORD:?Thiếu MAIL_PASSWORD trong file .env}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:?Thiếu CLOUDINARY_CLOUD_NAME trong file .env}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:?Thiếu CLOUDINARY_API_KEY trong file .env}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:?Thiếu CLOUDINARY_API_SECRET trong file .env}
+      VNPAY_TMN_CODE: ${VNPAY_TMN_CODE:?Thiếu VNPAY_TMN_CODE trong file .env}
+      VNPAY_HASH_SECRET: ${VNPAY_HASH_SECRET:?Thiếu VNPAY_HASH_SECRET trong file .env}
+      VNPAY_RETURN_URL: ${VNPAY_RETURN_URL:-http://localhost:8081/api/payment/vnpay_return}
+      ADMIN_DEFAULT_EMAIL: ${ADMIN_DEFAULT_EMAIL:-admin@hlptt.com}
+      ADMIN_DEFAULT_PASSWORD: ${ADMIN_DEFAULT_PASSWORD:?Thiếu ADMIN_DEFAULT_PASSWORD trong file .env}
+    networks:
+      - hlptt-network
+
+  phpmyadmin:
+    image: phpmyadmin/phpmyadmin
+    container_name: hlptt-pma
+    restart: unless-stopped
+    depends_on:
+      - db
+    environment:
+      PMA_HOST: db
+      PMA_PORT: 3306
+      PMA_USER: root
+      PMA_PASSWORD: ${DB_PASSWORD:?Thiếu DB_PASSWORD trong file .env}
+    ports:
+      - "127.0.0.1:8088:80"
+    networks:
+      - hlptt-network
+
+volumes:
+  hlptt_db_data:
+
+networks:
+  hlptt-network:
+    driver: bridge
